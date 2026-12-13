@@ -2,9 +2,9 @@ import {
   statuses, hoursFields, durationLabels, minYear, maxYear, limits, todayKey, dateKey, dateFor,
   labelDate, labelMonth, minutesText, kilometersText, fullName, pad, isDateKey, emptyDay,
   typicalDay, parseDuration, parseDistance, monthRows, summarize, freshState, makeBackup, parseBackup, usableText,
-} from './core.mjs?v=11'
-import { readState, updateState } from './store.mjs?v=11'
-import { pdfReport, renderPaper, xlsxReport } from './reports.mjs?v=12'
+} from './core.mjs?v=12'
+import { readState, updateState } from './store.mjs?v=12'
+import { pdfReport, renderPaper, xlsxReport } from './reports.mjs?v=13'
 
 const paths = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',

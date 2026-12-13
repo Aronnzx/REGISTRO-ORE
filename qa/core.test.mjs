@@ -53,7 +53,7 @@ test('totali per tutte le categorie e note di assenza senza ore implicite', () =
   }
   assert.deepEqual(summarize(monthRows(state, 2024, 2)), {
     sede: 570, fuori: 75, viaggio: 45, meters: 12380, hours: 690, filled: 6,
-    counts: { lavoro: 1, ferie: 1, malattia: 1, permesso: 1, riposo: 1, altro: 1 },
+    counts: { lavoro: 1, ferie: 1, festivita: 0, malattia: 1, permesso: 1, riposo: 1, altro: 1 },
   })
 })
 

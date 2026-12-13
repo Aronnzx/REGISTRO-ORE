@@ -1,4 +1,4 @@
-import { statuses, kilometersText, labelMonth, labelDate, dateFor, pad } from './core.mjs?v=11'
+import { statuses, kilometersText, fullName, labelMonth, labelDate, dateFor, pad } from './core.mjs?v=12'
 
 // Impaginazione identica alla scheda cartacea AT SYSTEM SERVICE: un foglio A4 con 31 righe fisse.
 const pageWidth = 595.28
@@ -19,6 +19,13 @@ const dayLetters = ['D', 'L', 'M', 'M', 'G', 'V', 'S']
 const lineHeight = 11.5
 const bottom = 790
 const colors = { ink: '#000000', grey: '#a6a6a6', muted: '#4d4d4d', white: '#ffffff' }
+// Dove si è lavorato: il luogo scritto oppure, se manca, «In sede» / «Fuori sede» in base alle ore.
+function workPlace(entry) {
+  const typed = String(entry.luogo || '').trim()
+  if (typed || !['lavoro', 'altro'].includes(entry.status)) return typed
+  const where = [entry.sede ? 'In sede' : '', entry.fuori ? 'Fuori sede' : ''].filter(Boolean)
+  return where.length ? where.join(' / ') : entry.viaggio ? 'In viaggio' : ''
+}
 const hoursText = minutes => minutes == null ? '' :
   minutes % 60 ? `${Math.floor(minutes / 60)}:${pad(minutes % 60)}` : String(minutes / 60)
 
@@ -223,7 +230,7 @@ function layoutReport(report, paper) {
     if (entry.meters != null) used.meters = true
     single(entry.meters == null ? '' : kilometersText(entry.meters), 5, top, rowHeight, 9)
     const status = entry.status !== 'lavoro' ? statuses[entry.status] : ''
-    const place = [status, entry.luogo].map(value => String(value || '').trim()).filter(Boolean).join(' · ').toUpperCase()
+    const place = [status, workPlace(entry)].filter(Boolean).join(' · ').toUpperCase()
     const note = fitBox(entry.note, columns[6] - 6, rowHeight, paper, 7.5, 5)
     const where = fitBox(place, columns[7] - 10, rowHeight, paper, 8.5, 5)
     block(note, edges[6] + 3, top, rowHeight)

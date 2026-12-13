@@ -1,4 +1,4 @@
-import { freshState, withWorkerName } from './core.mjs?v=11'
+import { freshState, withWorkerName } from './core.mjs?v=12'
 
 let opening
 function openRegister() {
