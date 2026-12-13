@@ -1,6 +1,6 @@
 # AT SYSTEM SERVICE · Registro ore
 
-Web app per compilare il registro giornaliero di ore, trasferte, chilometri e assenze, consultare i totali mensili e preparare PDF A4 o Excel. Il PDF riprende le colonne della scheda cartacea, con lo stato nel campo Note e l’anno nel periodo. Il foglio aziendale va controllato prima dell’invio.
+Web app per compilare il registro giornaliero di ore, trasferte, chilometri e assenze, consultare i totali mensili e preparare PDF A4 o Excel. Il PDF è impaginato come la scheda cartacea AT SYSTEM SERVICE: intestazione con cognome, nome e mese, 31 righe fisse e riga del totale. Ferie, permessi e altre assenze compaiono nella colonna Luogo; le note troppo lunghe per la cella proseguono in una pagina «Note complete». Il foglio aziendale va controllato prima dell’invio.
 
 ## Su iPhone 15 e iPhone 17 Pro
 

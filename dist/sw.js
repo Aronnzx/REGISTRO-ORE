@@ -1,5 +1,5 @@
-const cacheName = 'registro-ore-lavoro-v13'
-const shell = ['index.html','app.mjs?v=13','core.mjs?v=11','store.mjs?v=11','reports.mjs?v=11','styles.css?v=13','manifest.webmanifest?v=10',
+const cacheName = 'registro-ore-lavoro-v14'
+const shell = ['index.html','app.mjs?v=14','core.mjs?v=11','store.mjs?v=11','reports.mjs?v=12','styles.css?v=13','manifest.webmanifest?v=10',
   'assets/icon-180.png?v=10','assets/icon-192.png?v=10','assets/icon-512.png?v=10',
   'assets/at-spline.webp','assets/bg-welding-machine.webp','assets/bg-electric-motor.webp','vendor/pdf-lib.min.js','vendor/jszip.min.js']
 const home = new URL('index.html', self.registration.scope).href

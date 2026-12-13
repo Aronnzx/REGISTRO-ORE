@@ -1,16 +1,26 @@
-import { statuses, minutesText, kilometersText, fullName, formatDate, labelMonth, dateFor } from './core.mjs?v=11'
+import { statuses, kilometersText, labelMonth, labelDate, dateFor, pad } from './core.mjs?v=11'
 
+// Impaginazione identica alla scheda cartacea AT SYSTEM SERVICE: un foglio A4 con 31 righe fisse.
 const pageWidth = 595.28
 const pageHeight = 841.89
-const left = 26
-const right = 569
-const tableWidth = right - left
-const columns = [43, 45, 54, 54, 52, 54, 121, 120]
-const headings = ['Giorno', 'Data', 'Ore in sede', 'Ore fuori sede', 'Ore di viaggio', 'Km', 'Note / stato', 'Luogo']
-const lineHeight = 10.3
-const bottom = 799
-const colors = { ink: '#182739', navy: '#102741', blue: '#24597a', muted: '#526477', border: '#c3ccd8',
-  white: '#ffffff', row: '#f3f6fa', absence: '#edf5fb', accent: '#dceaf5' }
+const left = 47
+const columns = [45, 45, 45, 45, 45, 45, 45, 186]
+const edges = columns.reduce((list, width) => [...list, list.at(-1) + width], [left])
+const right = edges.at(-1)
+const headTop = 40
+const infoRow = 24
+const headBottom = headTop + infoRow * 3
+const rowsTop = headBottom + 46
+const rowHeight = 20
+const totalTop = rowsTop + 31 * rowHeight
+const totalBottom = totalTop + 22
+const headings = [['GIORNO'], ['DATA'], ['ORE IN', 'SEDE'], ['ORE', 'FUORI', 'SEDE'], ['ORE', 'VIAGGI'], ['KM'], ['NOTE'], ['LUOGO']]
+const dayLetters = ['D', 'L', 'M', 'M', 'G', 'V', 'S']
+const lineHeight = 11.5
+const bottom = 790
+const colors = { ink: '#000000', grey: '#a6a6a6', muted: '#4d4d4d', white: '#ffffff' }
+const hoursText = minutes => minutes == null ? '' :
+  minutes % 60 ? `${Math.floor(minutes / 60)}:${pad(minutes % 60)}` : String(minutes / 60)
 
 const loadedScripts = new Map()
 function loadScript(path, globalName) {
@@ -88,105 +98,190 @@ function wrap(raw, width, size, style, paper) {
   return result
 }
 
+function pngSize(dataUrl) {
+  try {
+    const head = atob(dataUrl.split(',')[1].slice(0, 44))
+    const at = index => [0, 1, 2, 3].reduce((sum, step) => sum * 256 + head.charCodeAt(index + step), 0)
+    const size = { width: at(16), height: at(20) }
+    return size.width > 0 && size.height > 0 ? size : null
+  } catch { return null }
+}
+
+// Testo che deve stare in una cella: riduce il corpo e va a capo; se non basta, taglia con «…».
+function fitBox(raw, width, height, paper, max = 8, min = 5, style = 'regular') {
+  const value = String(raw ?? '').replace(/\r\n?/g, '\n').replace(/\n\s*\n+/g, '\n').trim()
+  if (!value) return { lines: [], size: max, step: max, cut: false }
+  for (let size = max; size >= min; size -= 0.5) {
+    const lines = wrap(value, width, size, style, paper)
+    const step = size * 1.12
+    if (lines.length * step <= height - 2.5) return { lines, size, step, cut: false }
+  }
+  const step = min * 1.12
+  const room = Math.max(1, Math.floor((height - 2.5) / step))
+  const lines = wrap(value, width, min, style, paper).slice(0, room)
+  let last = graphemes(lines[room - 1] ?? '')
+  while (last.length && paper.width(last.join('').trimEnd() + '…', min, style) > width) last.pop()
+  lines[room - 1] = last.join('').trimEnd() + '…'
+  return { lines, size: min, step, cut: true }
+}
+
 function layoutReport(report, paper) {
   const { profile, rows, total, year, month } = report
   const period = labelMonth(year, month)
   const pages = []
-  let page
-  let y
-  const add = item => page.push(item)
-  const rect = (x, top, w, h, fill, stroke) => add({ type: 'rect', x, top, w, h, fill, stroke })
-  const line = (x, top, endX, endY, fill = colors.border) => add({ type: 'line', x, top, endX, endY, fill })
-  const text = (value, x, baseline, size = 8, style = 'regular', fill = colors.ink, align = 'left') => {
+  const back = []
+  const front = []
+  const ink = []
+  const rect = (x, top, w, h, fill) => back.push({ type: 'rect', x, top, w, h, fill })
+  const line = (x, top, endX, endY, weight = 0.8) => front.push({ type: 'line', x, top, endX, endY, fill: colors.ink, weight })
+  const text = (value, x, baseline, size = 8, style = 'regular', fill = colors.ink, align = 'left', list = ink) => {
     if (!value) return
     const w = paper.width(value, size, style)
     const start = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
-    add({ type: 'text', value, x: start, baseline, size, style, fill, w })
+    list.push({ type: 'text', value, x: start, baseline, size, style, fill, w })
   }
-  const multi = (lines, x, first, size, style, fill) =>
-    lines.forEach((value, index) => text(value, x, first + index * (size + 3), size, style, fill))
-
-  function newPage() {
-    page = []
-    pages.push(page)
-    rect(left, 26, tableWidth, 3, colors.navy)
-    const headerX = profile.logo ? 119 : left + 2
-    if (profile.logo) add({ type: 'logo', x: left + 2, top: 41, w: 79, h: 49 })
-    text('REGISTRO ORE LAVORO', headerX, 55, 17, 'bold', colors.navy)
-    text(period, right - 2, 55, 12, 'bold', colors.blue, 'right')
-    const headerW = right - headerX - 6
-    const names = wrap(fullName(profile) || 'Lavoratore da indicare', headerW, 10, 'bold', paper)
-    const companies = profile.azienda ? wrap(profile.azienda, headerW, 9, 'regular', paper) : []
-    multi(names, headerX, 73, 10, 'bold', colors.ink)
-    multi(companies, headerX, 73 + names.length * 13, 9, 'regular', colors.muted)
-    y = Math.max(103, 84 + names.length * 13 + companies.length * 12)
-    rect(left, y, tableWidth, 20, colors.navy)
-    let x = left
-    headings.forEach((heading, index) => {
-      text(heading, index > 5 ? x + 5 : x + columns[index] / 2, y + 13, 7.5, 'bold', colors.white, index > 5 ? 'left' : 'center')
-      x += columns[index]
+  const middle = (top, height, size) => top + height / 2 + size * 0.359
+  const single = (value, column, top, height, size, style = 'regular') => {
+    if (!value) return
+    const width = columns[column]
+    const measured = paper.width(value, size, style)
+    const display = measured > width - 5 ? size * (width - 5) / measured : size
+    text(value, edges[column] + width / 2, middle(top, height, display), display, style, colors.ink, 'center')
+  }
+  const block = (fit, x, top, height, align = 'left') => {
+    const count = fit.lines.length
+    fit.lines.forEach((value, index) =>
+      text(value, x, middle(top, height, fit.size) + (index - (count - 1) / 2) * fit.step, fit.size, 'regular', colors.ink, align))
+  }
+  const spaced = (value, centerX, baseline, size, style, gap) => {
+    const letters = Array.from(value)
+    const widths = letters.map(letter => paper.width(letter, size, style))
+    let x = centerX - (widths.reduce((sum, width) => sum + width, 0) + gap * (letters.length - 1)) / 2
+    letters.forEach((letter, index) => {
+      if (letter.trim()) text(letter, x, baseline, size, style)
+      x += widths[index] + gap
     })
-    y += 20
   }
 
-  function gridRow(cells, height, fill, bold = false) {
-    rect(left, y, tableWidth, height, fill, colors.border)
-    let x = left
-    cells.forEach((cell, index) => {
-      if (index) line(x, y, x, y + height)
-      cell.forEach((value, lineIndex) => {
-        const align = index > 5 ? 'left' : 'center'
-        const textX = align === 'left' ? x + 5 : x + columns[index] / 2
-        const measured = paper.width(value, 8, bold ? 'bold' : 'regular')
-        const display = index <= 5 && measured > columns[index] - 7 ? 8 * (columns[index] - 7) / measured : 8
-        text(value, textX, y + 10.2 + lineIndex * lineHeight, display, bold ? 'bold' : 'regular', colors.ink, align)
-      })
-      x += columns[index]
-    })
-    y += height
+  // Intestazione: logo a sinistra, cognome, nome e mese sopra la colonna Luogo.
+  const logoCell = { x: left, w: edges[7] - left, top: headTop, h: headBottom - headTop }
+  const size = profile.logo ? pngSize(profile.logo) : null
+  if (size) {
+    const boxW = logoCell.w - 16
+    const boxH = logoCell.h - 10
+    const scale = Math.min(boxW / size.width, boxH / size.height)
+    const w = size.width * scale
+    const h = size.height * scale
+    back.push({ type: 'logo', x: logoCell.x + (logoCell.w - w) / 2, top: logoCell.top + (logoCell.h - h) / 2, w, h })
+  } else {
+    const center = logoCell.x + logoCell.w / 2
+    spaced('AT SYSTEM SERVICE', center, headTop + 39, 19, 'regular', 1.6)
+    spaced('WELDING PIPING & MECHANICAL ASSEMBLY', center, headTop + 52, 5.6, 'regular', 1.5)
   }
-
-  newPage()
-  for (const [rowIndex, { key, weekday, entry }] of rows.entries()) {
-    const status = entry && entry.status !== 'lavoro' ? statuses[entry.status] : ''
-    const note = status && entry.note ? `${status}\n${entry.note}` : status || entry?.note || ''
-    const wrappedNote = wrap(note, columns[6] - 10, 8, 'regular', paper)
-    const wrappedPlace = wrap(entry?.luogo || '', columns[7] - 10, 8, 'regular', paper)
-    const count = Math.max(wrappedNote.length, wrappedPlace.length)
-    const numeric = ['sede', 'fuori', 'viaggio'].map(name => entry?.[name] == null ? '' : minutesText(entry[name]))
-    const km = entry?.meters == null ? '' : kilometersText(entry.meters)
-    const fill = status ? colors.absence : rowIndex % 2 === 0 ? colors.white : colors.row
-    let offset = 0
-    if (y + 6 + count * lineHeight > bottom && count <= 8) newPage()
-    while (offset < count) {
-      let take = Math.min(Math.floor((bottom - y - 6) / lineHeight), count - offset)
-      if (take <= 0) {
-        newPage()
-        take = Math.min(Math.floor((bottom - y - 6) / lineHeight), count - offset)
-      }
-      const ddmm = formatDate(key).slice(0, 5)
-      const firstCells = offset ? [['Segue'], [ddmm], [], [], [], []] :
-        [[weekday], [ddmm], ...numeric.map(value => [value]), [km]]
-      gridRow([...firstCells, wrappedNote.slice(offset, offset + take), wrappedPlace.slice(offset, offset + take)],
-        6 + take * lineHeight, fill)
-      offset += take
-    }
-  }
-
-  const absence = Object.entries(statuses).filter(([key]) => key !== 'lavoro')
-    .map(([key, value]) => `${value} ${total.counts[key]}`).join('  ·  ')
-  if (y + 57 > bottom) newPage()
-  gridRow([['Totale'], [], [minutesText(total.sede)], [minutesText(total.fuori)], [minutesText(total.viaggio)],
-    [kilometersText(total.meters)], [], []], 20, colors.accent, true)
-  text(`Totale ore  ${minutesText(total.hours)}    ·    Giornate di lavoro  ${total.counts.lavoro}`, left + 3, y + 14, 9, 'bold', colors.navy)
-  text(absence, left + 3, y + 29, 8, 'regular', colors.muted)
-
-  pages.forEach((items, i) => {
-    page = items
-    line(left, 810, right, 810)
-    text(period, left, 822, 7.5, 'regular', colors.muted)
-    text(`Pagina ${i + 1} di ${pages.length}`, right, 822, 7.5, 'regular', colors.muted, 'right')
+  const info = [['COGNOME', profile.cognome], ['NOME', profile.nome], ['MESE', period]]
+  info.forEach(([label, value], index) => {
+    const top = headTop + index * infoRow
+    text(label, edges[7] + 3, middle(top, infoRow, 7), 7)
+    const content = String(value || '').toUpperCase()
+    const start = edges[7] + 46
+    const room = right - start - 4
+    const measured = paper.width(content, 10.5, 'regular')
+    const display = measured > room ? 10.5 * room / measured : 10.5
+    text(content, start, middle(top, infoRow, display) + 1, display)
+    if (index) line(edges[7], top, right, top)
   })
+  line(left, headTop, right, headTop)
+  line(left, headTop, left, headBottom)
+  line(edges[7], headTop, edges[7], headBottom)
+  line(right, headTop, right, headBottom)
+
+  // Titoli delle colonne.
+  headings.forEach((heading, index) => {
+    const center = edges[index] + columns[index] / 2
+    if (index === 7) {
+      text(heading[0], center, headBottom + 14, 7.5, 'regular', colors.ink, 'center')
+      return
+    }
+    block({ lines: heading, size: 7.5, step: 9.6 }, center, headBottom, rowsTop - headBottom, 'center')
+  })
+
+  // 31 righe fisse, come sul modulo.
+  const overflow = []
+  const used = { sede: false, fuori: false, viaggio: false, meters: false }
+  for (let day = 1; day <= 31; day++) {
+    const top = rowsTop + (day - 1) * rowHeight
+    const row = rows[day - 1]
+    if (!row) continue
+    const { key, entry } = row
+    single(dayLetters[dateFor(key).getDay()], 0, top, rowHeight, 8.5)
+    single(String(day), 1, top, rowHeight, 8, 'bold')
+    if (!entry) continue
+    ;['sede', 'fuori', 'viaggio'].forEach((field, index) => {
+      if (entry[field] != null) used[field] = true
+      single(hoursText(entry[field]), 2 + index, top, rowHeight, 9.5)
+    })
+    if (entry.meters != null) used.meters = true
+    single(entry.meters == null ? '' : kilometersText(entry.meters), 5, top, rowHeight, 9)
+    const status = entry.status !== 'lavoro' ? statuses[entry.status] : ''
+    const place = [status, entry.luogo].map(value => String(value || '').trim()).filter(Boolean).join(' · ').toUpperCase()
+    const note = fitBox(entry.note, columns[6] - 6, rowHeight, paper, 7.5, 5)
+    const where = fitBox(place, columns[7] - 10, rowHeight, paper, 8.5, 5)
+    block(note, edges[6] + 3, top, rowHeight)
+    block(where, edges[7] + 5, top, rowHeight)
+    if (note.cut || where.cut) overflow.push({ key, note: entry.note, place })
+  }
+
+  // Riga del totale con le celle grigie del modulo.
+  const totalH = totalBottom - totalTop
+  rect(edges[1], totalTop, columns[1], totalH, colors.grey)
+  rect(edges[6], totalTop, right - edges[6], totalH, colors.grey)
+  text('TOTALE', edges[0] + 4, middle(totalTop, totalH, 8), 8, 'bold')
+  ;['sede', 'fuori', 'viaggio'].forEach((field, index) => {
+    if (used[field]) single(hoursText(total[field]), 2 + index, totalTop, totalH, 9.5, 'bold')
+  })
+  if (used.meters) single(kilometersText(total.meters), 5, totalTop, totalH, 9, 'bold')
+
+  // Griglia.
+  for (let index = 0; index <= 31; index++) line(left, rowsTop + index * rowHeight, right, rowsTop + index * rowHeight)
+  line(left, headBottom, right, headBottom)
+  line(left, totalBottom, right, totalBottom)
+  edges.forEach(x => line(x, headBottom, x, totalBottom))
+
+  pages.push([...back, ...front, ...ink])
+
+  // Testi troppo lunghi per la cella: pagina aggiuntiva con il testo completo.
+  if (overflow.length) {
+    let page
+    let y
+    const fresh = () => {
+      page = []
+      pages.push(page)
+      text(`NOTE COMPLETE · ${period.toUpperCase()}`, left, 60, 11, 'bold', colors.ink, 'left', page)
+      y = 82
+    }
+    fresh()
+    for (const item of overflow) {
+      const parts = [
+        ...(item.note ? [['Note', item.note]] : []),
+        ...(item.place ? [['Luogo', item.place]] : []),
+      ].map(([label, value]) => wrap(`${label}: ${value}`, right - left, 9, 'regular', paper))
+      if (y + 16 > bottom) fresh()
+      text(labelDate(item.key), left, y, 9.5, 'bold', colors.ink, 'left', page)
+      y += 14
+      for (const lines of parts) {
+        for (const value of lines) {
+          if (y > bottom) fresh()
+          text(value, left, y, 9, 'regular', colors.ink, 'left', page)
+          y += lineHeight
+        }
+        y += 3
+      }
+      y += 8
+    }
+    pages.forEach((items, index) => {
+      text(`Pagina ${index + 1} di ${pages.length}`, right, 822, 7.5, 'regular', colors.muted, 'right', items)
+    })
+  }
   return pages
 }
 
@@ -206,7 +301,7 @@ async function writePdf(document, pdfLib, paper, pages, profile, title) {
       if (type === 'rect') page.drawRectangle({ x, y: pageHeight - top - h, width: w, height: h,
         color: color(fill), ...(stroke ? { borderColor: color(stroke), borderWidth: 0.45 } : {}) })
       if (type === 'line') page.drawLine({ start: { x, y: pageHeight - top }, end: { x: item.endX, y: pageHeight - item.endY },
-        color: color(fill), thickness: 0.45 })
+        color: color(fill), thickness: item.weight ?? 0.45, lineCap: pdfLib.LineCapStyle.Projecting })
       if (type === 'logo' && logo) {
         const [width, height] = scaledImage(logo, item)
         page.drawImage(logo, { x, y: pageHeight - top - height, width, height })
@@ -258,8 +353,9 @@ export function renderPaper(pages, logo) {
       } else {
         node.style.top = ratio(item.top, pageHeight)
         if (item.type === 'line') {
-          node.style.width = item.endX === item.x ? '1px' : ratio(item.endX - item.x, pageWidth)
-          node.style.height = item.endY === item.top ? '1px' : ratio(item.endY - item.top, pageHeight)
+          const stroke = `max(1px, ${(item.weight ?? 0.45) / pageWidth * 100}cqw)`
+          node.style.width = item.endX === item.x ? stroke : ratio(item.endX - item.x, pageWidth)
+          node.style.height = item.endY === item.top ? stroke : ratio(item.endY - item.top, pageHeight)
         } else {
           node.style.width = ratio(item.w, pageWidth)
           node.style.height = ratio(item.h, pageHeight)
