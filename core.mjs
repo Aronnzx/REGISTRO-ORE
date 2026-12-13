@@ -1,5 +1,5 @@
 export const statuses = {
-  lavoro: 'Lavoro', ferie: 'Ferie', malattia: 'Malattia',
+  lavoro: 'Lavoro', ferie: 'Ferie', festivita: 'Festività', malattia: 'Malattia',
   permesso: 'Permesso', riposo: 'Riposo', altro: 'Altro',
 }
 export const hoursFields = ['sede', 'fuori', 'viaggio']
